@@ -177,3 +177,60 @@ test("third parallel request is rejected while the first two provider calls rema
     provider.release();
   }
 });
+
+
+test("two server processes cannot both reserve the final daily budget slot", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-multiprocess-budget-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const ledger = path.join(dir, "shared-ledger.json");
+
+  let countRequests = 0;
+  let releaseCountTokens;
+  const countBarrier = new Promise(resolve => { releaseCountTokens = resolve; });
+  const heldCountResponses = [];
+  let generated = 0;
+  const provider = http.createServer(async (req, res) => {
+    for await (const _ of req) {}
+    res.setHeader("content-type", "application/json");
+    if (req.url.endsWith(":countTokens")) {
+      heldCountResponses.push(res);
+      countRequests++;
+      if (countRequests === 2) releaseCountTokens();
+      return;
+    }
+    if (req.url.endsWith(":generateContent")) {
+      generated++;
+      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Mock odgovor" }] } }] }));
+    }
+    res.writeHead(404).end();
+  });
+  const providerPort = await listen(provider);
+  t.after(() => new Promise(resolve => provider.close(resolve)));
+  const providerUrl = "http://127.0.0.1:" + providerPort;
+
+  const firstApp = await startApp({ ledger, providerUrl, maxDailyRequests: 1, maxMonthlyRequests: 1 });
+  const secondApp = await startApp({ ledger, providerUrl, maxDailyRequests: 1, maxMonthlyRequests: 1 });
+  t.after(() => stopApp(firstApp.child));
+  t.after(() => stopApp(secondApp.child));
+
+  const firstRequest = chat(firstApp.base);
+  const secondRequest = chat(secondApp.base);
+  await countBarrier;
+  assert.equal(countRequests, 2, "both independent processes must reach the synchronized preflight barrier");
+
+  for (const response of heldCountResponses) {
+    response.end(JSON.stringify({ totalTokens: 10 }));
+  }
+
+  const responses = await Promise.all([firstRequest, secondRequest]);
+  assert.deepEqual(
+    responses.map(response => response.status).sort((a, b) => a - b),
+    [200, 429],
+    "exactly one process may reserve the final shared budget slot"
+  );
+  assert.equal(generated, 1, "only the process with a successful reservation may call generateContent");
+
+  const state = JSON.parse(await fs.readFile(ledger, "utf8"));
+  assert.equal(state.dayRequests, 1);
+  assert.equal(state.monthRequests, 1);
+});
