@@ -1,40 +1,22 @@
 const http = require("node:http");
-
 const PORT = Number(process.env.PORT || 3000);
-
-const page = `<!doctype html>
-<html lang="hr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111111">
-  <title>AI Gnijezdo – EtoMe</title>
-  <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#111;color:#f7f7f7;font:16px system-ui,sans-serif;display:grid;place-items:center;padding:24px}
-    main{width:min(680px,100%);border:1px solid #383838;border-radius:22px;padding:clamp(24px,6vw,48px);background:#191919}
-    .egg{font-size:64px}h1{font-size:clamp(32px,7vw,52px);margin:12px 0;color:#ffd600}p{line-height:1.6;color:#d0d0d0}
-    .tag{display:inline-block;border:1px solid #ffd600;color:#ffd600;border-radius:999px;padding:7px 12px;font-size:13px}
-    footer{margin-top:30px;color:#888;font-size:12px}
-  </style>
-</head>
-<body><main>
-  <div class="egg" aria-hidden="true">🥚🐣</div>
-  <span class="tag">NOVO, ZASEBNO GNIJEZDO</span>
-  <h1>AI Gnijezdo – EtoMe</h1>
-  <p>Ćaća AI dobiva svoj novi, samostalni dom. Ova početna instalacija radi odvojeno od EtoMe24 WWW stranice.</p>
-  <p><strong>NEMA ČEKANJA. NEMA IZGOVORA.</strong></p>
-  <footer>Početna verzija · Bez vanjskih AI/API poziva · Bez spremljenih tajni</footer>
-</main></body></html>`;
-
-const server = http.createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, {"content-type":"application/json; charset=utf-8"});
-    return res.end(JSON.stringify({ok:true, app:"ai-gnijezdo-etome"}));
-  }
-  res.writeHead(200, {"content-type":"text/html; charset=utf-8"});
-  res.end(page);
+const APP = "ai-gnijezdo-etome";
+const page = "<!doctype html>\n<html lang=\"hr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"theme-color\" content=\"#111\"><title>Ćaća AI · AI Gnijezdo</title>\n<style>\n:root{color-scheme:dark;--y:#ffd600;--bg:#101010;--panel:#191919;--line:#333}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f7f7;font:16px/1.5 system-ui,sans-serif;min-height:100vh}header{height:66px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(16px,calc((100vw - 860px)/2))}.brand{font-weight:850}.brand b,h1{color:var(--y)}.status{font-size:12px;color:var(--y);border:1px solid #665900;border-radius:99px;padding:5px 10px}main{width:min(860px,100%);margin:auto;padding:24px 16px;display:flex;flex-direction:column;min-height:calc(100vh - 66px)}h1{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:8px 0}.sub{color:#bbb;margin:0 0 16px}.notice{border:1px solid #665900;background:#211d0a;color:#e8d98b;border-radius:12px;padding:11px 14px;font-size:13px;margin-bottom:14px}#chat{flex:1;min-height:250px;max-height:calc(100vh - 340px);overflow:auto;border:1px solid var(--line);border-radius:16px;background:#151515;padding:15px;display:flex;flex-direction:column;gap:11px}.msg{max-width:92%;padding:12px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#242424;border:1px solid #3b3b3b}.user{align-self:flex-end;background:#403600;color:#fff4b0;border:1px solid #796500}.composer{display:flex;gap:9px;margin-top:12px}.composer textarea{flex:1;resize:vertical;min-height:54px;max-height:140px;border-radius:13px;border:1px solid #444;background:#1a1a1a;color:white;padding:13px;font:inherit}.composer button{border:0;border-radius:12px;background:var(--y);color:#111;font-weight:850;padding:0 20px}.tools{display:flex;gap:9px;margin-top:11px;flex-wrap:wrap}.tools button{background:#242424;border:1px solid #444;color:#ddd;border-radius:10px;padding:8px 12px;font-size:12px}button{cursor:pointer}button:disabled{opacity:.5}footer{color:#777;font-size:11px;text-align:center;padding:17px 0 0}@media(max-width:540px){main{padding:18px 12px}.composer button{padding:0 14px}#chat{max-height:calc(100vh - 350px)}}\n</style></head><body>\n<header><div class=\"brand\">🥚 ETO<b>ME</b> · ĆAĆA AI</div><div class=\"status\">ZASEBNO GNIJEZDO</div></header>\n<main><h1>Ajmo, šta ćemo?</h1><p class=\"sub\">Ćaća AI je doma. Piši slobodno. 💛</p>\n<div class=\"notice\"><b>Offline probna verzija.</b> Razgovor se čuva samo u ovom pregledniku. Nema vanjskog AI modela, slanja poruka trećim stranama ni API troškova.</div>\n<section id=\"chat\" aria-live=\"polite\" aria-label=\"Razgovor\"></section>\n<form class=\"composer\" id=\"form\"><textarea id=\"message\" rows=\"2\" placeholder=\"Napiši poruku… (Enter šalje, Shift+Enter novi red)\" required></textarea><button id=\"send\" type=\"submit\">POŠALJI</button></form>\n<div class=\"tools\"><button type=\"button\" id=\"export\">Izvezi razgovor</button><button type=\"button\" id=\"clear\">Obriši razgovor</button></div>\n<footer>AI Gnijezdo – EtoMe · Odvojeno od EtoMe24 WWW · NEMA ČEKANJA. NEMA IZGOVORA.</footer></main>\n<script>\n(()=>{const KEY=\"etome-caca-chat-v1\",chat=document.getElementById(\"chat\"),form=document.getElementById(\"form\"),input=document.getElementById(\"message\"),send=document.getElementById(\"send\");let messages=[];try{const saved=JSON.parse(localStorage.getItem(KEY)||\"[]\");if(Array.isArray(saved))messages=saved.filter(x=>x&&[\"user\",\"assistant\"].includes(x.role)&&typeof x.text===\"string\")}catch{}const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(messages.slice(-300)))}catch{}};function bubble(role,text){const el=document.createElement(\"div\");el.className=\"msg \"+(role===\"user\"?\"user\":\"bot\");el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight}function render(){chat.replaceChildren();if(!messages.length){bubble(\"assistant\",\"Evo me, Ćaća je u gnijezdu! 🐣 Ovo je početna offline verzija. Reci šta triba.\");return}messages.forEach(m=>bubble(m.role,m.text))}async function submit(text){const clean=text.trim();if(!clean)return;messages.push({role:\"user\",text:clean,at:new Date().toISOString()});bubble(\"user\",clean);save();input.value=\"\";send.disabled=true;try{const r=await fetch(\"/api/chat\",{method:\"POST\",headers:{\"content-type\":\"application/json\"},body:JSON.stringify({message:clean,history:messages.slice(-12)})}),d=await r.json();if(!r.ok)throw Error(d.error||\"Greška\");messages.push({role:\"assistant\",text:d.reply,at:new Date().toISOString()});bubble(\"assistant\",d.reply);save()}catch{const t=\"Poruka je ostala u ovom pregledniku, ali odgovor trenutačno nije dostupan. Pokušaj ponovno.\";messages.push({role:\"assistant\",text:t});bubble(\"assistant\",t);save()}finally{send.disabled=false;input.focus()}}form.addEventListener(\"submit\",e=>{e.preventDefault();submit(input.value)});input.addEventListener(\"keydown\",e=>{if(e.key===\"Enter\"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});document.getElementById(\"clear\").addEventListener(\"click\",()=>{if(!confirm(\"Obrisati cijelu povijest razgovora s ovog uređaja?\"))return;messages=[];save();render()});document.getElementById(\"export\").addEventListener(\"click\",()=>{const blob=new Blob([JSON.stringify({app:\"AI Gnijezdo – EtoMe\",exportedAt:new Date().toISOString(),messages},null,2)],{type:\"application/json\"}),url=URL.createObjectURL(blob),a=document.createElement(\"a\");a.href=url;a.download=\"etome-razgovor.json\";a.click();URL.revokeObjectURL(url)});render()})();\n</script></body></html>";
+function answerFor(message) {
+ const q=String(message||"").trim(),s=q.toLocaleLowerCase("hr");
+ if(!q)return "Napiši mi što te zanima pa ćemo krenuti.";
+ if(/^(bok|bog|pozdrav|ej|ćao|cao|aj|di si|đe si)\b/i.test(s))return "Evo me, Ćaća je u gnijezdu! 🐣 Šta ćemo danas riješiti?";
+ if(/(tko si|ko si|šta si|što si|predstavi se)/i.test(s))return "Ja sam Ćaća AI – nova, zasebna aplikacija EtoMe. Trenutačno radim u sigurnom offline načinu: mogu voditi razgovor i sačuvati ga u ovom pregledniku, ali još nemam spojen jezični AI model.";
+ if(/(zapamti|sjeti se|memor|pamti)/i.test(s))return "Razgovor se automatski čuva lokalno u ovom pregledniku. To još nije zajednička memorija na serveru niti se prenosi na druge uređaje. Za trajnu memoriju na serveru prvo ćemo dodati bazu i jasne kontrole privatnosti.";
+ if(/(pomoć|pomoc|što možeš|sta mozes|što znaš|sta znas)/i.test(s))return "U ovoj početnoj verziji mogu razgovarati offline, sačuvati povijest na ovom uređaju, izvesti razgovor i obrisati ga. Web-pretraga, stvarni AI model i vanjski alati još nisu uključeni.";
+ if(/(etome|posao|gnijezdo|projekt)/i.test(s))return "Tu sam. Za sada mogu pratiti ovaj razgovor, ali nemam pristup EtoMe računima, mailovima, WWW-u ni drugim projektima. Integracije ćemo dodavati odvojeno i uz tvoje odobrenje.";
+ if(/(hvala|fala)/i.test(s))return "Nema na čemu! Idemo korak po korak. 💛";
+ return "Primio sam poruku. 💛 Trenutačno sam u offline probnom načinu, pa neću glumiti da imam puni AI model. Povijest ostaje u ovom pregledniku. Za pametne odgovore treba zasebno odobriti i spojiti AI model.";
+}
+const server=http.createServer((req,res)=>{const h={"cache-control":"no-store","x-content-type-options":"nosniff"};
+ if(req.method==="GET"&&req.url==="/health"){res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:"offline",externalAI:false}))}
+ if(req.method==="POST"&&req.url==="/api/chat"){let body="";req.on("data",c=>{body+=c;if(body.length>20000)req.destroy()});req.on("end",()=>{try{const d=JSON.parse(body||"{}");if(typeof d.message!=="string"||d.message.length>4000){res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({error:"Poruka mora imati do 4000 znakova."}))}res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({reply:answerFor(d.message),mode:"offline",externalAI:false}))}catch{res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({error:"Neispravan zahtjev."}))}});return}
+ if(req.method!=="GET"||(req.url!=="/"&&req.url!=="/index.html")){res.writeHead(404,{...h,"content-type":"text/plain; charset=utf-8"});return res.end("Not found")}
+ res.writeHead(200,{...h,"content-type":"text/html; charset=utf-8","content-security-policy":"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"});res.end(page)
 });
-
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`AI Gnijezdo listening on port ${PORT}`);
-});
+server.listen(PORT,"0.0.0.0",()=>console.log("AI Gnijezdo listening on port "+PORT));
