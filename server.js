@@ -20,7 +20,7 @@ const AI_ENABLED=process.env.AI_ENABLED==="true";
 const GEMINI_KEY=process.env.GEMINI_API_KEY||"";
 const GEMINI_MODEL="gemini-3.5-flash-lite";
 const requestWindows=new Map();
-const BUDGET_FILE="/data/ai-usage.json";
+const BUDGET_FILE=process.env.BUDGET_FILE||"/data/ai-usage.json";
 const MONTHLY_BUDGET_USD=Math.min(Number(process.env.AI_MONTHLY_BUDGET_USD||3.5),3.5);
 const MAX_MONTHLY_REQUESTS=Math.min(Number(process.env.AI_MAX_MONTHLY_REQUESTS||800),800);
 const MAX_DAILY_REQUESTS=Math.min(Number(process.env.AI_MAX_DAILY_REQUESTS||30),30);
@@ -107,7 +107,7 @@ async function geminiReply(message,history){
  return answer;
 }
 const server=http.createServer((req,res)=>{const h={"cache-control":"no-store","x-content-type-options":"nosniff"};
- if(req.method==="GET"&&req.url==="/health"){const configured=AI_ENABLED&&!!GEMINI_KEY,budgetReady=fsSync.existsSync(path.dirname(BUDGET_FILE)),enabled=configured&&budgetReady;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetReady,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))}
+ if(req.method==="GET"&&req.url==="/health"){const configured=AI_ENABLED&&!!GEMINI_KEY,budgetDirectoryPresent=fsSync.existsSync(path.dirname(BUDGET_FILE)),enabled=configured&&budgetDirectoryPresent;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetDirectoryPresent,budgetReady:budgetDirectoryPresent,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))}
  if(req.method==="POST"&&req.url==="/api/chat"){let body="";req.on("data",c=>{body+=c;if(body.length>20000)req.destroy()});req.on("end",async()=>{try{const d=JSON.parse(body||"{}");if(typeof d.message!=="string"||d.message.length>4000){res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({error:"Poruka mora imati do 4000 znakova."}))}
  const enabled=AI_ENABLED&&!!GEMINI_KEY;
  if(enabled){
