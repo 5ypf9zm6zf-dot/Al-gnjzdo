@@ -1,0 +1,30 @@
+name: Isolated budget ledger tests
+
+on:
+  push:
+    branches:
+      - test/budget-ledger-isolation
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  budget-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare isolated temporary storage
+        run: |
+          sudo mkdir -p /data
+          sudo chown "$USER":"$USER" /data
+      - name: Run isolated integration tests
+        env:
+          GITHUB_ACTIONS: "true"
+        run: node --test test/budget-ledger.test.cjs
