@@ -32,11 +32,11 @@ function mockProvider() {
   });
   return { server, getGenerated: () => generated };
 }
-async function startApp({ ledger, providerUrl }) {
+async function startApp({ ledger, providerUrl, maxDailyRequests, maxMonthlyRequests }) {
   const port = await freePort();
   const child = spawn(process.execPath, ["server.js"], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(port), AI_ENABLED: "true", GEMINI_API_KEY: "test-only-key", BUDGET_FILE: ledger, GEMINI_API_BASE_URL: providerUrl },
+    env: { ...process.env, PORT: String(port), AI_ENABLED: "true", GEMINI_API_KEY: "test-only-key", BUDGET_FILE: ledger, GEMINI_API_BASE_URL: providerUrl, AI_MAX_DAILY_REQUESTS: maxDailyRequests === undefined ? process.env.AI_MAX_DAILY_REQUESTS : String(maxDailyRequests), AI_MAX_MONTHLY_REQUESTS: maxMonthlyRequests === undefined ? process.env.AI_MAX_MONTHLY_REQUESTS : String(maxMonthlyRequests) },
     stdio: "ignore"
   });
   const base = "http://127.0.0.1:" + port;
@@ -114,4 +114,22 @@ test("budget reservations persist across server restarts", async t => {
   assert.equal(state.monthRequests, 2);
   assert.equal(state.dayRequests, 2);
   assert.equal(provider.getGenerated(), 2);
+});
+
+test("parallel requests cannot exceed daily and monthly reservation limits", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-parallel-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const ledger = path.join(dir, "ledger.json");
+  const { provider, url } = await withProvider(t);
+  const app = await startApp({ ledger, providerUrl: url, maxDailyRequests: 2, maxMonthlyRequests: 2 });
+  t.after(() => stopApp(app.child));
+
+  const responses = await Promise.all([chat(app.base), chat(app.base), chat(app.base)]);
+  const statuses = responses.map(response => response.status).sort((a, b) => a - b);
+  assert.deepEqual(statuses, [200, 200, 429]);
+
+  const state = JSON.parse(await fs.readFile(ledger, "utf8"));
+  assert.equal(state.monthRequests, 2);
+  assert.equal(state.dayRequests, 2);
+  assert.equal(provider.getGenerated(), 2, "only reserved requests may reach generateContent");
 });
