@@ -74,7 +74,7 @@ test("8. write permission failure fails closed", async () => {
 test("9. failed write probe attempts cleanup", async () => {
   const dir = await temporaryDirectory();
   let cleanupAttempted = false;
-  const io = { ...fs, stat: fs.stat, open: async () => { throw new Error("write failed"); }, unlink: async () => { cleanupAttempted = true; } };
+  const io = { ...fs, stat: fs.stat, open: async () => ({ writeFile: async () => {}, close: async () => {} }), rename: async () => { throw new Error("rename failed"); }, unlink: async () => { cleanupAttempted = true; } };
   try {
     const status = await getBudgetStorageStatus(dir, io);
     assert.equal(status.budgetWritable, false);
@@ -85,7 +85,7 @@ test("9. failed write probe attempts cleanup", async () => {
 test("10. probe uses exclusive create to avoid overwriting data", async () => {
   const dir = await temporaryDirectory();
   let flags;
-  const io = { ...fs, stat: fs.stat, open: async (_file, mode) => { flags = mode; return { close: async () => {} }; }, unlink: async () => {} };
+  const io = { ...fs, stat: fs.stat, open: async (_file, mode) => { flags = mode; return { writeFile: async () => {}, close: async () => {} }; }, rename: async () => {}, unlink: async () => {} };
   try { await getBudgetStorageStatus(dir, io); assert.equal(flags, "wx"); }
   finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
@@ -93,7 +93,7 @@ test("10. probe uses exclusive create to avoid overwriting data", async () => {
 test("11. probe file is created with owner-only permissions", async () => {
   const dir = await temporaryDirectory();
   let mode;
-  const io = { ...fs, stat: fs.stat, open: async (_file, _flags, permissions) => { mode = permissions; return { close: async () => {} }; }, unlink: async () => {} };
+  const io = { ...fs, stat: fs.stat, open: async (_file, _flags, permissions) => { mode = permissions; return { writeFile: async () => {}, close: async () => {} }; }, rename: async () => {}, unlink: async () => {} };
   try { await getBudgetStorageStatus(dir, io); assert.equal(mode, 0o600); }
   finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
