@@ -38,7 +38,7 @@ async function geminiReply(message,history){
  const system="Ti si Ćaća AI, dalmatinski, topao, izravan i pošten pomoćnik za EtoMe. Odgovaraj na hrvatskom, prirodno i jasno. Ne izmišljaj činjenice, pristupe, izvršene radnje ni provjere. Ako nešto ne znaš, reci. Ne tvrdi da imaš pristup računima ili WWW-u. Ne traži osjetljive podatke.";
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
  try{
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(GEMINI_MODEL)+":generateContent,{
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(GEMINI_MODEL)+":generateContent",{
    method:"POST",headers:{"content-type":"application/json","x-goog-api-key":GEMINI_KEY},signal:controller.signal,
    body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:{temperature:0.65,maxOutputTokens:400}})
   });
