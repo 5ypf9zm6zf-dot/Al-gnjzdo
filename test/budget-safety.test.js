@@ -20,17 +20,35 @@ async function freePort() {
 }
 function mockProvider() {
   let generated = 0;
+  const heldResponses = [];
+  const generatedWaiters = [];
   const server = http.createServer(async (req, res) => {
     for await (const _ of req) {}
     res.setHeader("content-type", "application/json");
     if (req.url.endsWith(":countTokens")) return res.end(JSON.stringify({ totalTokens: 10 }));
     if (req.url.endsWith(":generateContent")) {
       generated++;
-      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Mock odgovor" }] } }] }));
+      while (generatedWaiters.length && generatedWaiters[0].count <= generated) {
+        generatedWaiters.shift().resolve();
+      }
+      heldResponses.push(res);
+      return;
     }
     res.writeHead(404).end();
   });
-  return { server, getGenerated: () => generated };
+  return {
+    server,
+    getGenerated: () => generated,
+    waitForGenerated: count => generated >= count
+      ? Promise.resolve()
+      : new Promise(resolve => generatedWaiters.push({ count, resolve })),
+    release: () => {
+      while (heldResponses.length) {
+        const res = heldResponses.shift();
+        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Mock odgovor" }] } }] }));
+      }
+    }
+  };
 }
 async function startApp({ ledger, providerUrl, maxDailyRequests, maxMonthlyRequests }) {
   const port = await freePort();
@@ -116,20 +134,40 @@ test("budget reservations persist across server restarts", async t => {
   assert.equal(provider.getGenerated(), 2);
 });
 
-test("parallel requests cannot exceed daily and monthly reservation limits", async t => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-parallel-"));
+test("third parallel request is rejected while the first two provider calls remain held", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-parallel-barrier-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const ledger = path.join(dir, "ledger.json");
   const { provider, url } = await withProvider(t);
+  t.after(() => provider.release());
   const app = await startApp({ ledger, providerUrl: url, maxDailyRequests: 2, maxMonthlyRequests: 2 });
   t.after(() => stopApp(app.child));
 
-  const responses = await Promise.all([chat(app.base), chat(app.base), chat(app.base)]);
-  const statuses = responses.map(response => response.status).sort((a, b) => a - b);
-  assert.deepEqual(statuses, [200, 200, 429]);
+  const first = chat(app.base);
+  const second = chat(app.base);
+  const third = chat(app.base);
 
-  const state = JSON.parse(await fs.readFile(ledger, "utf8"));
-  assert.equal(state.monthRequests, 2);
-  assert.equal(state.dayRequests, 2);
-  assert.equal(provider.getGenerated(), 2, "only reserved requests may reach generateContent");
+  try {
+    await provider.waitForGenerated(2);
+    assert.equal(provider.getGenerated(), 2, "exactly two generateContent calls must be held");
+
+    const rejected = await third;
+    assert.equal(rejected.status, 429, "third request must be rejected before either held provider call is released");
+    assert.equal(provider.getGenerated(), 2, "rejected request must not reach generateContent");
+
+    const stateWhileHeld = JSON.parse(await fs.readFile(ledger, "utf8"));
+    assert.equal(stateWhileHeld.monthRequests, 2);
+    assert.equal(stateWhileHeld.dayRequests, 2);
+
+    provider.release();
+    const accepted = await Promise.all([first, second]);
+    assert.deepEqual(accepted.map(response => response.status).sort((a, b) => a - b), [200, 200]);
+
+    const finalState = JSON.parse(await fs.readFile(ledger, "utf8"));
+    assert.equal(finalState.monthRequests, 2);
+    assert.equal(finalState.dayRequests, 2);
+    assert.equal(provider.getGenerated(), 2);
+  } finally {
+    provider.release();
+  }
 });
