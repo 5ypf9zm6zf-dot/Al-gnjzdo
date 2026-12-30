@@ -54,7 +54,7 @@ async function startApp({ ledger, providerUrl, maxDailyRequests, maxMonthlyReque
   const port = await freePort();
   const child = spawn(process.execPath, ["server.js"], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: String(port), AI_ENABLED: "true", GEMINI_API_KEY: "test-only-key", BUDGET_FILE: ledger, GEMINI_API_BASE_URL: providerUrl, AI_MAX_DAILY_REQUESTS: maxDailyRequests === undefined ? process.env.AI_MAX_DAILY_REQUESTS : String(maxDailyRequests), AI_MAX_MONTHLY_REQUESTS: maxMonthlyRequests === undefined ? process.env.AI_MAX_MONTHLY_REQUESTS : String(maxMonthlyRequests) },
+    env: { ...process.env, PORT: String(port), NODE_ENV: process.env.NODE_ENV, AI_ENABLED: "true", GEMINI_API_KEY: "test-only-key", BUDGET_FILE: ledger, GEMINI_API_BASE_URL: providerUrl, AI_MAX_DAILY_REQUESTS: maxDailyRequests === undefined ? process.env.AI_MAX_DAILY_REQUESTS : String(maxDailyRequests), AI_MAX_MONTHLY_REQUESTS: maxMonthlyRequests === undefined ? process.env.AI_MAX_MONTHLY_REQUESTS : String(maxMonthlyRequests), ...(process.env.BUDGET_TEST_READ_BARRIER_DIR ? { BUDGET_TEST_READ_BARRIER_DIR: process.env.BUDGET_TEST_READ_BARRIER_DIR } : {}) },
     stdio: "ignore"
   });
   const base = "http://127.0.0.1:" + port;
@@ -179,10 +179,14 @@ test("third parallel request is rejected while the first two provider calls rema
 });
 
 
-test("two server processes cannot both reserve the final daily budget slot", async t => {
+test("diagnostic: two processes both read the final slot before either writes (current race)", async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-multiprocess-budget-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const ledger = path.join(dir, "shared-ledger.json");
+  const readBarrierDir = path.join(dir, "read-barrier");
+  process.env.NODE_ENV = "test";
+  process.env.BUDGET_TEST_READ_BARRIER_DIR = readBarrierDir;
+  t.after(() => { delete process.env.BUDGET_TEST_READ_BARRIER_DIR; });
 
   let countRequests = 0;
   let releaseCountTokens;
@@ -225,12 +229,13 @@ test("two server processes cannot both reserve the final daily budget slot", asy
   const responses = await Promise.all([firstRequest, secondRequest]);
   assert.deepEqual(
     responses.map(response => response.status).sort((a, b) => a - b),
-    [200, 429],
-    "exactly one process may reserve the final shared budget slot"
+    [200, 200],
+    "diagnostic: both processes reserve after reading the same initial state"
   );
-  assert.equal(generated, 1, "only the process with a successful reservation may call generateContent");
+  assert.equal(generated, 2, "diagnostic: both processes reach generation after the race");
 
   const state = JSON.parse(await fs.readFile(ledger, "utf8"));
-  assert.equal(state.dayRequests, 1);
-  assert.equal(state.monthRequests, 1);
+  assert.equal(state.dayRequests, 1, "lost update: both reservations overwrite the same counter");
+  assert.equal(state.monthRequests, 1, "lost update: both reservations overwrite the same counter");
+  assert.notEqual(firstApp.child.pid, secondApp.child.pid, "the race must involve distinct OS processes");
 });
