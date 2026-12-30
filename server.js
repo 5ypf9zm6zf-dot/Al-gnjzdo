@@ -107,6 +107,23 @@ async function geminiReply(message,history){
  return answer;
 }
 const server=http.createServer((req,res)=>{const h={"cache-control":"no-store","x-content-type-options":"nosniff"};
+ if(req.method==="GET"&&req.url==="/__budget-storage-smoke-test"){
+  // Isolated sandbox-only smoke test: never reads or writes the real AI budget ledger.
+  const testFile="/data/.budget-storage-smoke-test.json";
+  const marker={test:"etome-budget-storage-smoke",nonce:require("node:crypto").randomUUID(),createdAt:new Date().toISOString()};
+  try{
+   await fs.writeFile(testFile,JSON.stringify(marker),"utf8");
+   const readBack=JSON.parse(await fs.readFile(testFile,"utf8"));
+   const matched=readBack.test===marker.test&&readBack.nonce===marker.nonce&&readBack.createdAt===marker.createdAt;
+   await fs.unlink(testFile);
+   res.writeHead(matched?200:500,{...h,"content-type":"application/json; charset=utf-8"});
+   return res.end(JSON.stringify({ok:matched,write:true,read:true,match:matched,cleanup:true,aiCalls:0,realBudgetTouched:false,file:testFile}));
+  }catch(error){
+   try{await fs.unlink(testFile)}catch{}
+   res.writeHead(503,{...h,"content-type":"application/json; charset=utf-8"});
+   return res.end(JSON.stringify({ok:false,write:false,read:false,cleanup:false,aiCalls:0,realBudgetTouched:false,error:error.message}));
+  }
+ }
  if(req.method==="GET"&&req.url==="/health"){const configured=AI_ENABLED&&!!GEMINI_KEY,budgetReady=fsSync.existsSync(path.dirname(BUDGET_FILE)),enabled=configured&&budgetReady;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetReady,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))}
  if(req.method==="POST"&&req.url==="/api/chat"){let body="";req.on("data",c=>{body+=c;if(body.length>20000)req.destroy()});req.on("end",async()=>{try{const d=JSON.parse(body||"{}");if(typeof d.message!=="string"||d.message.length>4000){res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({error:"Poruka mora imati do 4000 znakova."}))}
  const enabled=AI_ENABLED&&!!GEMINI_KEY;
