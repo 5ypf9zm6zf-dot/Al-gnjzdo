@@ -320,7 +320,8 @@ test("stale budget lock times out closed and is not removed automatically", asyn
   const elapsed = Date.now() - started;
   assert.equal(response.status, 503, "an existing lock must fail closed");
   assert.match((await response.json()).error, /lock is unavailable/i);
-  assert.ok(elapsed >= 9500, "the lock acquisition should respect its 10-second timeout");
+  assert.ok(elapsed >= 9500, "the lock acquisition should wait close to its 10-second timeout");
+  assert.ok(elapsed <= 10500, "the lock acquisition must not materially exceed its 10-second timeout (500 ms scheduling tolerance)");
   assert.equal(provider.getGenerated(), 0, "a request blocked by a stale lock must not reach generateContent");
   await fs.access(ledger + ".lock");
 });
