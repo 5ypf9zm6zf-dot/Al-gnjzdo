@@ -53,23 +53,29 @@ async function readBudgetState(){
  if(state.day!==day){state.day=day;state.dayRequests=0}
  return state;
 }
-async function waitForTestBudgetReadBarrier(){
- const dir=process.env.NODE_ENV==="test"&&process.env.BUDGET_TEST_READ_BARRIER_DIR;
- if(!dir)return;
- await fs.mkdir(dir,{recursive:true});
- await fs.writeFile(path.join(dir,String(process.pid)+".ready"),"ready",{flag:"wx"});
+async function withBudgetFileLock(operation){
+ const lockDir=BUDGET_FILE+".lock";
  const deadline=Date.now()+10000;
- while(Date.now()<deadline){
-  const ready=(await fs.readdir(dir)).filter(name=>name.endsWith(".ready"));
-  if(ready.length>=2)return;
-  await new Promise(resolve=>setTimeout(resolve,10));
+ while(true){
+  try{
+   await fs.mkdir(lockDir);
+   break;
+  }catch(error){
+   if(error.code!=="EEXIST"){const e=new Error("Could not acquire budget lock; AI remains blocked.");e.status=503;throw e}
+   if(Date.now()>=deadline){const e=new Error("Budget lock is unavailable; AI remains blocked. Check for a stale lock before retrying.");e.status=503;throw e}
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
  }
- throw new Error("Test-only budget read barrier timed out.");
+ try{return await operation()}
+ finally{
+  try{await fs.rmdir(lockDir)}
+  catch{const e=new Error("Could not release budget lock; AI remains blocked.");e.status=503;throw e}
+ }
 }
 async function reserveBudget(inputTokens){
  const run=budgetQueue.then(async()=>{
+  return withBudgetFileLock(async()=>{
   const state=await readBudgetState();
-  await waitForTestBudgetReadBarrier();
   if(!Number.isFinite(MONTHLY_BUDGET_USD)||MONTHLY_BUDGET_USD<=0||!Number.isInteger(MAX_MONTHLY_REQUESTS)||MAX_MONTHLY_REQUESTS<1||!Number.isInteger(MAX_DAILY_REQUESTS)||MAX_DAILY_REQUESTS<1||!Number.isInteger(MAX_INPUT_BYTES)||MAX_INPUT_BYTES<1000||!Number.isInteger(MAX_OUTPUT_TOKENS)||MAX_OUTPUT_TOKENS<1){const e=new Error("AI budget configuration is invalid; AI remains blocked.");e.status=503;throw e}
   const guardedInputTokens=Math.max(inputTokens,MAX_INPUT_BYTES)*1.25;
   const estimateUsd=(guardedInputTokens*INPUT_USD_PER_MILLION+MAX_OUTPUT_TOKENS*OUTPUT_USD_PER_MILLION)/1_000_000;
@@ -81,6 +87,7 @@ async function reserveBudget(inputTokens){
   try{await fs.writeFile(temp,JSON.stringify(state),"utf8");await fs.rename(temp,BUDGET_FILE)}
   catch(error){try{await fs.unlink(temp)}catch{}const e=new Error("Could not save budget reservation; AI remains blocked.");e.status=503;throw e}
   return {allowed:true,estimateUsd,monthRequests:state.monthRequests,monthReservedUsd:state.monthReservedUsd};
+  });
  });
  budgetQueue=run.catch(()=>{});
  return run;
