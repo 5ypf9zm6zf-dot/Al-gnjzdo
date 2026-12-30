@@ -46,8 +46,8 @@ async function readBudgetState(){
   if(error.code!=="ENOENT"){const e=new Error("Budget ledger is unreadable; AI remains blocked.");e.status=503;throw e}
   state={month,monthRequests:0,monthReservedUsd:0,day,dayRequests:0};
  }
- const validMonth=typeof state?.month==="string"&&/^\\d{4}-(0[1-9]|1[0-2])$/.test(state.month);
- const validDay=typeof state?.day==="string"&&/^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$/.test(state.day)&&!Number.isNaN(Date.parse(state.day+"T00:00:00.000Z"))&&new Date(state.day+"T00:00:00.000Z").toISOString().slice(0,10)===state.day;
+ const validMonth=typeof state?.month==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(state.month);
+ const validDay=typeof state?.day==="string"&&/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(state.day)&&!Number.isNaN(Date.parse(state.day+"T00:00:00.000Z"))&&new Date(state.day+"T00:00:00.000Z").toISOString().slice(0,10)===state.day;
  if(!state||typeof state!=="object"||!validMonth||!validDay||
     !Number.isSafeInteger(state.monthRequests)||state.monthRequests<0||
     !Number.isSafeInteger(state.dayRequests)||state.dayRequests<0||
