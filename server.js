@@ -46,7 +46,12 @@ async function readBudgetState(){
   if(error.code!=="ENOENT"){const e=new Error("Budget ledger is unreadable; AI remains blocked.");e.status=503;throw e}
   state={month,monthRequests:0,monthReservedUsd:0,day,dayRequests:0};
  }
- if(!state||typeof state!=="object"||!Number.isFinite(state.monthRequests)||!Number.isFinite(state.monthReservedUsd)||!Number.isFinite(state.dayRequests)){
+ const validMonth=typeof state?.month==="string"&&/^\\d{4}-(0[1-9]|1[0-2])$/.test(state.month);
+ const validDay=typeof state?.day==="string"&&/^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$/.test(state.day)&&!Number.isNaN(Date.parse(state.day+"T00:00:00.000Z"))&&new Date(state.day+"T00:00:00.000Z").toISOString().slice(0,10)===state.day;
+ if(!state||typeof state!=="object"||!validMonth||!validDay||
+    !Number.isSafeInteger(state.monthRequests)||state.monthRequests<0||
+    !Number.isSafeInteger(state.dayRequests)||state.dayRequests<0||
+    !Number.isFinite(state.monthReservedUsd)||state.monthReservedUsd<0){
   const e=new Error("Budget ledger is invalid; AI remains blocked.");e.status=503;throw e;
  }
  if(state.month!==month){state.month=month;state.monthRequests=0;state.monthReservedUsd=0}
@@ -129,7 +134,7 @@ async function geminiReply(message,history){
  return answer;
 }
 const server=http.createServer((req,res)=>{const h={"cache-control":"no-store","x-content-type-options":"nosniff"};
- if(req.method==="GET"&&req.url==="/health"){const configured=AI_ENABLED&&!!GEMINI_KEY,budgetDirectoryPresent=fsSync.existsSync(path.dirname(BUDGET_FILE)),enabled=configured&&budgetDirectoryPresent;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetDirectoryPresent,budgetReady:budgetDirectoryPresent,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))}
+ if(req.method==="GET"&&req.url==="/health"){(async()=>{const configured=AI_ENABLED&&!!GEMINI_KEY,budgetDirectoryPresent=fsSync.existsSync(path.dirname(BUDGET_FILE));let budgetLedgerReadable=false;try{await readBudgetState();budgetLedgerReadable=true}catch{}const enabled=configured&&budgetLedgerReadable;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetDirectoryPresent,budgetLedgerReadable,budgetReady:budgetLedgerReadable,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))})().catch(()=>{if(!res.headersSent){res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({ok:true,app:APP,mode:"offline",aiAvailable:false,aiConfigured:AI_ENABLED&&!!GEMINI_KEY,budgetDirectoryPresent:fsSync.existsSync(path.dirname(BUDGET_FILE)),budgetLedgerReadable:false,budgetReady:false,externalAI:false,model:null}))}});return}
  if(req.method==="POST"&&req.url==="/api/chat"){let body="";req.on("data",c=>{body+=c;if(body.length>20000)req.destroy()});req.on("end",async()=>{try{const d=JSON.parse(body||"{}");if(typeof d.message!=="string"||d.message.length>4000){res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({error:"Poruka mora imati do 4000 znakova."}))}
  const enabled=AI_ENABLED&&!!GEMINI_KEY;
  if(enabled){
