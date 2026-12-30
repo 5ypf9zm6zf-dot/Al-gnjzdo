@@ -141,10 +141,17 @@ test("two separate Docker containers serialize reservations through one shared l
   await Promise.all(names.map((name, index) => waitForHealth(bases[index], name)));
 
   const requests = bases.map(base => chat(base));
-  await Promise.race([
-    provider.countBarrier,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("Both containers did not reach the synchronized provider preflight")), 15000))
-  ]);
+  let barrierTimer;
+  try {
+    await Promise.race([
+      provider.countBarrier,
+      new Promise((_, reject) => {
+        barrierTimer = setTimeout(() => reject(new Error("Both containers did not reach the synchronized provider preflight")), 15000);
+      })
+    ]);
+  } finally {
+    clearTimeout(barrierTimer);
+  }
   assert.equal(provider.countRequests, 2, "both containers must reach countTokens before either reservation proceeds");
 
   provider.releaseCountTokens();
