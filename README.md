@@ -12,7 +12,7 @@ Nova, samostalna aplikacija za Ćaća AI.
 - Offline probni odgovori; aplikacija jasno označava da nema spojen jezični AI model.
 - Povijest razgovora sprema se samo u localStorage preglednika na uređaju korisnika.
 - Izvoz razgovora u JSON i brisanje lokalne povijesti.
-- `/health` i `/api/chat` endpointi. Polje `budgetDirectoryPresent` potvrđuje samo postojanje direktorija `/data`; ne dokazuje da se ledger može čitati/pisati niti da preživljava restart. Prije svake plaćene generacije zaštita zasebno čita i zapisuje ledger te blokira AI ako to ne uspije..
+- `/health` i `/api/chat` endpointi. Polje `budgetDirectoryPresent` potvrđuje samo postojanje direktorija `/data`; ne dokazuje da se ledger može čitati/pisati niti da preživljava restart. Prije svake plaćene generacije zaštita zasebno čita i zapisuje ledger te blokira AI ako to ne uspije.
 
 ## Privatnost i ograničenja
 - Poruke se ne šalju vanjskom AI pružatelju.
