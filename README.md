@@ -32,3 +32,13 @@ Aplikacija sluša port iz `PORT` varijable (zadano 3000).
 3. Dodati testove i provjeriti izolaciju prije produkcijskog deploya.
 
 Promjene se prvo pregledavaju kroz zasebnu granu i PR. Produkcijski deploy nije dio ovog PR-a.
+
+## AI provider (prepared, disabled by default)
+- Provider selected: Google Gemini Developer API, model default `gemini-3.5-flash-lite`.
+- Integration is server-side; the API key is never sent to the browser.
+- It activates only when both `AI_ENABLED=true` and `GEMINI_API_KEY` are configured in Railway.
+- Optional `GEMINI_MODEL` overrides the model name.
+- Default safeguards: 4,000-character user message, up to 10 history messages, 400 output tokens, 20-second timeout, 5 requests/minute/IP and 30 requests/day per running instance.
+- These application limits are not a guaranteed monetary spending cap. Provider billing limits must be set separately.
+- Do not use the free API tier for a public EEA application without checking Google's current regional and data-use terms. Free-tier content may be used to improve Google products and may be human-reviewed; do not send confidential or sensitive information.
+- No key is included and the integration remains OFF. Do not enable it or connect a billed project until the owner has reviewed and accepted the provider's billing and data terms.
