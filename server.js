@@ -53,9 +53,23 @@ async function readBudgetState(){
  if(state.day!==day){state.day=day;state.dayRequests=0}
  return state;
 }
+async function waitForTestBudgetReadBarrier(){
+ const dir=process.env.NODE_ENV==="test"&&process.env.BUDGET_TEST_READ_BARRIER_DIR;
+ if(!dir)return;
+ await fs.mkdir(dir,{recursive:true});
+ await fs.writeFile(path.join(dir,String(process.pid)+".ready"),"ready",{flag:"wx"});
+ const deadline=Date.now()+10000;
+ while(Date.now()<deadline){
+  const ready=(await fs.readdir(dir)).filter(name=>name.endsWith(".ready"));
+  if(ready.length>=2)return;
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ throw new Error("Test-only budget read barrier timed out.");
+}
 async function reserveBudget(inputTokens){
  const run=budgetQueue.then(async()=>{
   const state=await readBudgetState();
+  await waitForTestBudgetReadBarrier();
   if(!Number.isFinite(MONTHLY_BUDGET_USD)||MONTHLY_BUDGET_USD<=0||!Number.isInteger(MAX_MONTHLY_REQUESTS)||MAX_MONTHLY_REQUESTS<1||!Number.isInteger(MAX_DAILY_REQUESTS)||MAX_DAILY_REQUESTS<1||!Number.isInteger(MAX_INPUT_BYTES)||MAX_INPUT_BYTES<1000||!Number.isInteger(MAX_OUTPUT_TOKENS)||MAX_OUTPUT_TOKENS<1){const e=new Error("AI budget configuration is invalid; AI remains blocked.");e.status=503;throw e}
   const guardedInputTokens=Math.max(inputTokens,MAX_INPUT_BYTES)*1.25;
   const estimateUsd=(guardedInputTokens*INPUT_USD_PER_MILLION+MAX_OUTPUT_TOKENS*OUTPUT_USD_PER_MILLION)/1_000_000;
