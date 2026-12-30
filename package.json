@@ -1,0 +1,12 @@
+{
+  "name": "ai-gnijezdo-etome",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zasebna AI aplikacija EtoMe – početna instalacija",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
