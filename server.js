@@ -1,6 +1,6 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
-const fsSync = require("node:fs");
+const { getBudgetStorageStatus } = require("./budget-storage");
 const path = require("node:path");
 const PORT = Number(process.env.PORT || 3000);
 const APP = "ai-gnijezdo-etome";
@@ -107,7 +107,7 @@ async function geminiReply(message,history){
  return answer;
 }
 const server=http.createServer((req,res)=>{const h={"cache-control":"no-store","x-content-type-options":"nosniff"};
- if(req.method==="GET"&&req.url==="/health"){const configured=AI_ENABLED&&!!GEMINI_KEY,budgetReady=fsSync.existsSync(path.dirname(BUDGET_FILE)),enabled=configured&&budgetReady;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,budgetReady,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))}
+ if(req.method==="GET"&&req.url==="/health"){(async()=>{const configured=AI_ENABLED&&!!GEMINI_KEY;const storage=await getBudgetStorageStatus(path.dirname(BUDGET_FILE));const enabled=configured&&storage.budgetDirectoryPresent&&storage.budgetWritable;res.writeHead(200,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({ok:true,app:APP,mode:enabled?"gemini":"offline",aiAvailable:enabled,aiConfigured:configured,...storage,externalAI:enabled,model:enabled?GEMINI_MODEL:null}))})().catch(()=>{res.writeHead(503,{...h,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify({ok:false,app:APP,mode:"offline",aiAvailable:false,aiConfigured:AI_ENABLED&&!!GEMINI_KEY,budgetReady:false,budgetDirectoryPresent:false,budgetWritable:false,externalAI:false,model:null}))});return}
  if(req.method==="POST"&&req.url==="/api/chat"){let body="";req.on("data",c=>{body+=c;if(body.length>20000)req.destroy()});req.on("end",async()=>{try{const d=JSON.parse(body||"{}");if(typeof d.message!=="string"||d.message.length>4000){res.writeHead(400,{...h,"content-type":"application/json; charset=utf-8"});return res.end(JSON.stringify({error:"Poruka mora imati do 4000 znakova."}))}
  const enabled=AI_ENABLED&&!!GEMINI_KEY;
  if(enabled){
