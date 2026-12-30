@@ -90,7 +90,8 @@ async function providerPost(url,payload){
 }
 async function geminiReply(message,history){
  const {contents,systemInstruction}=buildGeminiContents(message,history);
- const modelUrl="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(GEMINI_MODEL);
+ const providerBase=(process.env.GEMINI_API_BASE_URL||"https://generativelanguage.googleapis.com").replace(/\/$/,"");
+ const modelUrl=providerBase+"/v1beta/models/"+encodeURIComponent(GEMINI_MODEL);
  const countResponse=await providerPost(modelUrl+":countTokens",{systemInstruction,contents});
  const countData=await countResponse.json();
  if(!countResponse.ok||!Number.isFinite(countData.totalTokens))throw new Error("Gemini token preflight failed");
