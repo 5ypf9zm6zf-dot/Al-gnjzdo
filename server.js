@@ -18,7 +18,7 @@ function answerFor(message) {
 }
 const AI_ENABLED=process.env.AI_ENABLED==="true";
 const GEMINI_KEY=process.env.GEMINI_API_KEY||"";
-const GEMINI_MODEL=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
+const GEMINI_MODEL="gemini-3.5-flash-lite";
 const requestWindows=new Map();
 const BUDGET_FILE=process.env.AI_BUDGET_FILE||"/data/ai-usage.json";
 const MONTHLY_BUDGET_USD=Number(process.env.AI_MONTHLY_BUDGET_USD||3.5);
