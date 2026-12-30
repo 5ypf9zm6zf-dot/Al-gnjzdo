@@ -234,3 +234,64 @@ test("two processes cannot reserve the same final daily and monthly budget slot"
   assert.equal(state.monthRequests, 1, "exactly one monthly reservation must be recorded");
   assert.notEqual(firstApp.child.pid, secondApp.child.pid, "the race must involve distinct OS processes");
 });
+
+
+test("invalid ledger counters and dates block AI and report budget not ready", async t => {
+  const cases = [
+    ["negative month request count", { monthRequests: -1 }],
+    ["fractional daily request count", { dayRequests: 1.5 }],
+    ["negative reserved amount", { monthReservedUsd: -0.01 }],
+    ["invalid month format", { month: "not-a-month" }],
+    ["impossible calendar day", { day: "2026-02-30" }]
+  ];
+  const { provider, url } = await withProvider(t);
+  for (const [label, override] of cases) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-invalid-ledger-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    const now = new Date();
+    const ledger = path.join(dir, "ledger.json");
+    const state = {
+      month: now.toISOString().slice(0, 7),
+      monthRequests: 0,
+      monthReservedUsd: 0,
+      day: now.toISOString().slice(0, 10),
+      dayRequests: 0,
+      ...override
+    };
+    await fs.writeFile(ledger, JSON.stringify(state), "utf8");
+    const app = await startApp({ ledger, providerUrl: url });
+    t.after(() => stopApp(app.child));
+
+    const health = await (await fetch(app.base + "/health")).json();
+    assert.equal(health.budgetLedgerReadable, false, label + ": health must report unreadable ledger");
+    assert.equal(health.budgetReady, false, label + ": budget must not be reported ready");
+
+    const response = await chat(app.base);
+    assert.equal(response.status, 503, label + ": invalid ledger must block reservation");
+    assert.equal(provider.getGenerated(), 0, label + ": generateContent must not be called");
+  }
+});
+
+test("health checks a valid ledger without changing its contents", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-health-readonly-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const now = new Date();
+  const ledger = path.join(dir, "ledger.json");
+  const original = JSON.stringify({
+    month: now.toISOString().slice(0, 7),
+    monthRequests: 0,
+    monthReservedUsd: 0,
+    day: now.toISOString().slice(0, 10),
+    dayRequests: 0
+  });
+  await fs.writeFile(ledger, original, "utf8");
+  const { url } = await withProvider(t);
+  const app = await startApp({ ledger, providerUrl: url });
+  t.after(() => stopApp(app.child));
+
+  const health = await (await fetch(app.base + "/health")).json();
+  assert.equal(health.budgetDirectoryPresent, true);
+  assert.equal(health.budgetLedgerReadable, true);
+  assert.equal(health.budgetReady, true);
+  assert.equal(await fs.readFile(ledger, "utf8"), original, "health must not modify the ledger");
+});
