@@ -22,7 +22,7 @@ const GEMINI_MODEL=process.env.GEMINI_MODEL||"gemini-3.5-flash-lite";
 const requestWindows=new Map();
 const BUDGET_FILE=process.env.AI_BUDGET_FILE||"/data/ai-usage.json";
 const MONTHLY_BUDGET_USD=Number(process.env.AI_MONTHLY_BUDGET_USD||3.5);
-const MAX_MONTHLY_REQUESTS=Number(process.env.AI_MAX_MONTHLY_REQUESTS||900);
+const MAX_MONTHLY_REQUESTS=Number(process.env.AI_MAX_MONTHLY_REQUESTS||800);
 const MAX_DAILY_REQUESTS=Number(process.env.AI_MAX_DAILY_REQUESTS||30);
 const MAX_INPUT_BYTES=Number(process.env.AI_MAX_INPUT_BYTES||8000);
 const MAX_OUTPUT_TOKENS=Number(process.env.AI_MAX_OUTPUT_TOKENS||400);
@@ -56,7 +56,9 @@ async function readBudgetState(){
 async function reserveBudget(inputTokens){
  const run=budgetQueue.then(async()=>{
   const state=await readBudgetState();
-  const estimateUsd=(inputTokens*INPUT_USD_PER_MILLION+MAX_OUTPUT_TOKENS*OUTPUT_USD_PER_MILLION)/1_000_000;
+  if(!Number.isFinite(MONTHLY_BUDGET_USD)||MONTHLY_BUDGET_USD<=0||!Number.isInteger(MAX_MONTHLY_REQUESTS)||MAX_MONTHLY_REQUESTS<1||!Number.isInteger(MAX_DAILY_REQUESTS)||MAX_DAILY_REQUESTS<1||!Number.isInteger(MAX_INPUT_BYTES)||MAX_INPUT_BYTES<1000||!Number.isInteger(MAX_OUTPUT_TOKENS)||MAX_OUTPUT_TOKENS<1){const e=new Error("AI budget configuration is invalid; AI remains blocked.");e.status=503;throw e}
+  const guardedInputTokens=Math.max(inputTokens,MAX_INPUT_BYTES)*1.25;
+  const estimateUsd=(guardedInputTokens*INPUT_USD_PER_MILLION+MAX_OUTPUT_TOKENS*OUTPUT_USD_PER_MILLION)/1_000_000;
   if(state.monthRequests>=MAX_MONTHLY_REQUESTS||state.dayRequests>=MAX_DAILY_REQUESTS||state.monthReservedUsd+estimateUsd>MONTHLY_BUDGET_USD){
    return {allowed:false,estimateUsd,monthRequests:state.monthRequests,monthReservedUsd:state.monthReservedUsd};
   }
