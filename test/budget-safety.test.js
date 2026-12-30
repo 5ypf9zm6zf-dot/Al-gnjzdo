@@ -269,6 +269,7 @@ test("invalid ledger counters and dates block AI and report budget not ready", a
     const response = await chat(app.base);
     assert.equal(response.status, 503, label + ": invalid ledger must block reservation");
     assert.equal(provider.getGenerated(), 0, label + ": generateContent must not be called");
+    await assert.rejects(fs.access(ledger + ".lock"), { code: "ENOENT" }, label + ": lock must be released after operation failure");
   }
 });
 
@@ -294,4 +295,32 @@ test("health checks a valid ledger without changing its contents", async t => {
   assert.equal(health.budgetLedgerReadable, true);
   assert.equal(health.budgetReady, true);
   assert.equal(await fs.readFile(ledger, "utf8"), original, "health must not modify the ledger");
+});
+
+
+test("stale budget lock times out closed and is not removed automatically", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "etome-stale-lock-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const ledger = path.join(dir, "ledger.json");
+  const now = new Date();
+  await fs.writeFile(ledger, JSON.stringify({
+    month: now.toISOString().slice(0, 7),
+    monthRequests: 0,
+    monthReservedUsd: 0,
+    day: now.toISOString().slice(0, 10),
+    dayRequests: 0
+  }), "utf8");
+  await fs.mkdir(ledger + ".lock");
+  const { provider, url } = await withProvider(t);
+  const app = await startApp({ ledger, providerUrl: url });
+  t.after(() => stopApp(app.child));
+
+  const started = Date.now();
+  const response = await chat(app.base);
+  const elapsed = Date.now() - started;
+  assert.equal(response.status, 503, "an existing lock must fail closed");
+  assert.match((await response.json()).error, /lock is unavailable/i);
+  assert.ok(elapsed >= 9500, "the lock acquisition should respect its 10-second timeout");
+  assert.equal(provider.getGenerated(), 0, "a request blocked by a stale lock must not reach generateContent");
+  await fs.access(ledger + ".lock");
 });
