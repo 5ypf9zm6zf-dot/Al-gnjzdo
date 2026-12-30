@@ -16,16 +16,24 @@ async function getBudgetStorageStatus(directory, io = fs) {
 
   let budgetWritable = false;
   let probePath;
+  let committedProbePath;
   if (budgetDirectoryPresent) {
     try {
-      probePath = path.join(directory, `.ai-budget-write-check-${process.pid}-${randomUUID()}`);
+      const probeId = `.ai-budget-write-check-${process.pid}-${randomUUID()}`;
+      probePath = path.join(directory, `${probeId}.tmp`);
+      committedProbePath = path.join(directory, `${probeId}.committed`);
       const handle = await io.open(probePath, "wx", 0o600);
+      await handle.writeFile("budget-storage-write-probe");
       await handle.close();
-      await io.unlink(probePath);
+      await io.rename(probePath, committedProbePath);
+      await io.unlink(committedProbePath);
       budgetWritable = true;
     } catch {
       if (probePath) {
         try { await io.unlink(probePath); } catch { /* fail closed */ }
+      }
+      if (committedProbePath) {
+        try { await io.unlink(committedProbePath); } catch { /* fail closed */ }
       }
       budgetWritable = false;
     }
